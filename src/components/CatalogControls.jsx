@@ -81,96 +81,104 @@ function CatalogControls() {
     <div className="catalog-header-controls">
       <div className="catalog-controls-area">
         {/* Search */}
-        <input
-          type="text"
-          placeholder="Search albums..."
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          className="search-input"
-        />
-
-        {/* View mode buttons */}
-        <div className="view-controls">
-          <button
-            onClick={() => setViewMode('list')}
-            className={`view-btn ${viewMode === 'list' ? 'active' : ''}`}
-            title="List View"
-          >
-            <i className="fas fa-list"></i>
-          </button>
-          <button
-            onClick={() => setViewMode('grid')}
-            className={`view-btn ${viewMode === 'grid' ? 'active' : ''}`}
-            title="Album Art View"
-          >
-            <i className="fas fa-th"></i>
-          </button>
-          <button
-            onClick={() => setViewMode('artist')}
-            className={`view-btn ${viewMode === 'artist' ? 'active' : ''}`}
-            title="Artist View"
-          >
-            <i className="fas fa-users"></i>
-          </button>
-          <button
-            onClick={() => navigate('/starred-tracks')}
-            className="view-btn"
-            title="Starred Tracks"
-          >
-            <i className="fas fa-music"></i>
-          </button>
+        <div className="search-container">
+          <input
+            type="text"
+            placeholder="Search albums..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="search-input"
+          />
+          {searchTerm && (
+            <button
+              onClick={() => setSearchTerm('')}
+              className="search-clear-btn"
+              title="Clear search"
+              type="button"
+            >
+              <i className="fas fa-times"></i>
+            </button>
+          )}
         </div>
 
-        {/* Sorting controls */}
-        <div className="sort-controls">
-          <button
-            onClick={() => setSortBy('artist-asc')}
-            className={`sort-btn ${sortBy === 'artist-asc' ? 'active' : ''}`}
-            title="Sort by Artist A-Z"
-          >
-            <i className="fas fa-sort-alpha-down"></i> Artist
-          </button>
-          <button
-            onClick={() => setSortBy('artist-desc')}
-            className={`sort-btn ${sortBy === 'artist-desc' ? 'active' : ''}`}
-            title="Sort by Artist Z-A"
-          >
-            <i className="fas fa-sort-alpha-up"></i> Artist
-          </button>
-          <button
-            onClick={() => setSortBy('year-asc')}
-            className={`sort-btn ${sortBy === 'year-asc' ? 'active' : ''}`}
-            title="Sort by Year (Oldest First)"
-          >
-            <i className="fas fa-sort-numeric-down"></i> Year
-          </button>
-          <button
-            onClick={() => setSortBy('year-desc')}
-            className={`sort-btn ${sortBy === 'year-desc' ? 'active' : ''}`}
-            title="Sort by Year (Newest First)"
-          >
-            <i className="fas fa-sort-numeric-up"></i> Year
-          </button>
+        <div className="controls-right">
+          {/* View mode buttons */}
+          <div className="view-controls">
+            <button
+              onClick={() => setViewMode('list')}
+              className={`view-btn ${viewMode === 'list' ? 'active' : ''}`}
+              title="List View"
+            >
+              <i className="fas fa-list"></i>
+            </button>
+            <button
+              onClick={() => setViewMode('grid')}
+              className={`view-btn ${viewMode === 'grid' ? 'active' : ''}`}
+              title="Album Art View"
+            >
+              <i className="fas fa-th"></i>
+            </button>
+            <button
+              onClick={() => setViewMode('artist')}
+              className={`view-btn ${viewMode === 'artist' ? 'active' : ''}`}
+              title="Artist View"
+            >
+              <i className="fas fa-users"></i>
+            </button>
+            <button
+              onClick={() => navigate('/starred-tracks')}
+              className="view-btn"
+              title="Starred Tracks"
+            >
+              <i className="fas fa-music"></i>
+            </button>
+          </div>
+
+          {/* Sorting controls */}
+          <div className="sort-controls">
+            <button
+              onClick={() => {
+                // Toggle between artist-asc and artist-desc
+                const newSort = sortBy === 'artist-asc' ? 'artist-desc' : 'artist-asc'
+                setSortBy(newSort)
+              }}
+              className={`sort-btn ${sortBy.startsWith('artist') ? 'active' : ''}`}
+              title={sortBy === 'artist-asc' ? 'Sort by Artist Z-A' : 'Sort by Artist A-Z'}
+            >
+              <i className={`fas ${sortBy === 'artist-asc' ? 'fa-sort-alpha-down' : 'fa-sort-alpha-up'}`}></i> Artist
+            </button>
+            <button
+              onClick={() => {
+                // Toggle between year-asc and year-desc  
+                const newSort = sortBy === 'year-asc' ? 'year-desc' : 'year-asc'
+                setSortBy(newSort)
+              }}
+              className={`sort-btn ${sortBy.startsWith('year') ? 'active' : ''}`}
+              title={sortBy === 'year-asc' ? 'Sort by Year (Newest First)' : 'Sort by Year (Oldest First)'}
+            >
+              <i className={`fas ${sortBy === 'year-asc' ? 'fa-sort-numeric-down' : 'fa-sort-numeric-up'}`}></i> Year
+            </button>
+          </div>
+
+          {/* Star filter */}
+          <i 
+            className={`${starredFilter ? 'fas' : 'far'} fa-star star-filter-icon`}
+            onClick={handleStarToggle}
+            title={starredFilter ? 'Show all albums' : 'Show starred albums only'}
+          ></i>
+
+          {/* Admin refresh button */}
+          {userData[currentUser]?.isAdmin && (
+            <button 
+              onClick={refreshCatalog}
+              disabled={catalogLoading}
+              title="Refresh catalog from server"
+              className="refresh-btn"
+            >
+              <i className="fas fa-refresh"></i>
+            </button>
+          )}
         </div>
-
-        {/* Star filter */}
-        <i 
-          className={`${starredFilter ? 'fas' : 'far'} fa-star star-filter-icon`}
-          onClick={handleStarToggle}
-          title={starredFilter ? 'Show all albums' : 'Show starred albums only'}
-        ></i>
-
-        {/* Admin refresh button */}
-        {userData[currentUser]?.isAdmin && (
-          <button 
-            onClick={refreshCatalog}
-            disabled={catalogLoading}
-            title="Refresh catalog from server"
-            className="refresh-btn"
-          >
-            <i className="fas fa-refresh"></i>
-          </button>
-        )}
       </div>
     </div>
   )

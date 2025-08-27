@@ -81,7 +81,9 @@ function UserSelector() {
   return (
     <div className={`user-selector ${dropdownOpen ? 'active' : ''}`}>
       <div className="user-dropdown" onClick={toggleDropdown}>
-        {currentUser || 'Select User'} <i className="fas fa-chevron-down"></i>
+        <i className="fas fa-user"></i>
+        {currentUser || 'Select User'}
+        <i className="fas fa-chevron-down"></i>
       </div>
       
       {dropdownOpen && (

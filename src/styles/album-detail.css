@@ -1,13 +1,40 @@
 /* Album Detail Component Styles - New Design */
 
+/* Override body height when album page is active */
+body:has(.album-page) {
+  height: 100vh !important;
+  overflow: hidden !important;
+}
+
 /* Page Layout */
 .album-page {
-  max-width: 100%;
-  margin: 0;
-  padding: 0;
   background-color: #f5f5f5;
-  min-height: 100vh;
+  height: calc(100vh - 120px); /* Constrain height to viewport minus spotify bar and body padding */
+  overflow-y: auto;
+  margin: 0 -20px; /* Extend to body edges */
+  padding: 0 20px; /* Add padding back inside */
+  box-sizing: border-box;
 }
+
+/* Override container min-height for album pages */
+.album-page .container {
+  min-height: auto;
+  padding: 0;
+  background-color: transparent;
+  box-shadow: none;
+}
+
+/* Override main container when album page is present */
+body:has(.album-page) .container {
+  min-height: auto !important;
+  max-height: calc(100vh - 80px) !important; /* Account for Spotify player bar height */
+  padding: 0 !important;
+  margin: 0 !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+  overflow: visible !important;
+}
+
 
 /* Page Header - Dark bar with title */
 .album-page-header {
@@ -29,7 +56,7 @@
   display: flex;
   max-width: 1200px;
   margin: 0 auto;
-  padding: 2rem;
+  padding: 0.5rem 2rem 1rem 2rem; /* Further reduce padding */
   gap: 3rem;
   align-items: flex-start;
 }

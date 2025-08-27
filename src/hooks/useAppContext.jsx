@@ -227,9 +227,15 @@ export function AppProvider({ children }) {
       ])
 
       if (playbackResponse.ok) {
-        const playbackData = await playbackResponse.json()
-        console.log('Current playback from Web API:', playbackData)
-        dispatch({ type: 'SET_SPOTIFY_PLAYBACK', payload: playbackData })
+        const text = await playbackResponse.text()
+        if (text) {
+          const playbackData = JSON.parse(text)
+          console.log('Current playback from Web API:', playbackData)
+          dispatch({ type: 'SET_SPOTIFY_PLAYBACK', payload: playbackData })
+        } else {
+          console.log('Empty playback response')
+          dispatch({ type: 'SET_SPOTIFY_PLAYBACK', payload: null })
+        }
       } else if (playbackResponse.status === 204) {
         // No active playback
         console.log('No active Spotify playback')
@@ -237,9 +243,12 @@ export function AppProvider({ children }) {
       }
 
       if (queueResponse.ok) {
-        const queueData = await queueResponse.json()
-        console.log('Current queue from Web API:', queueData)
-        dispatch({ type: 'SET_SPOTIFY_QUEUE', payload: queueData })
+        const text = await queueResponse.text()
+        if (text) {
+          const queueData = JSON.parse(text)
+          console.log('Current queue from Web API:', queueData)
+          dispatch({ type: 'SET_SPOTIFY_QUEUE', payload: queueData })
+        }
       }
     } catch (error) {
       console.error('Error fetching playback state:', error)
@@ -253,12 +262,34 @@ export function AppProvider({ children }) {
       clearInterval(playbackPollingRef.current)
     }
     
+    // Store the token and its expiry to avoid constant state lookups
+    let cachedToken = accessToken
+    let lastRefreshTime = Date.now()
+    
     // Poll every 2 seconds for external device playback
     playbackPollingRef.current = setInterval(async () => {
       try {
-        const validUserData = await ensureValidSpotifyAuth()
-        if (validUserData) {
-          await fetchCurrentPlayback(validUserData.spotifyAuth.access_token)
+        // Only check for token refresh every 30 seconds, not every poll
+        const now = Date.now()
+        if (now - lastRefreshTime > 30000) { // 30 seconds
+          const currentUserData = state.userData[state.currentUser]
+          if (!hasValidSpotifyAuth(currentUserData)) {
+            const validUserData = await ensureValidSpotifyAuth()
+            if (validUserData) {
+              cachedToken = validUserData.spotifyAuth.access_token
+              lastRefreshTime = now
+            } else {
+              return // Exit if we can't get valid token
+            }
+          } else {
+            cachedToken = currentUserData.spotifyAuth.access_token
+            lastRefreshTime = now
+          }
+        }
+        
+        // Use the cached token for the API call
+        if (cachedToken) {
+          await fetchCurrentPlayback(cachedToken)
         }
       } catch (error) {
         console.error('Polling error:', error)
@@ -708,8 +739,13 @@ export function AppProvider({ children }) {
   }
 
   const updateSpotifyQueue = async () => {
-    const validUserData = await ensureValidSpotifyAuth()
-    if (!validUserData) return
+    const currentUserData = state.userData[state.currentUser]
+    let validUserData = currentUserData
+    
+    if (!hasValidSpotifyAuth(currentUserData)) {
+      validUserData = await ensureValidSpotifyAuth()
+      if (!validUserData) return
+    }
 
     try {
       const response = await fetch('https://api.spotify.com/v1/me/player/queue', {
@@ -719,9 +755,12 @@ export function AppProvider({ children }) {
       })
       
       if (response.ok) {
-        const queue = await response.json()
-        dispatch({ type: 'SET_SPOTIFY_QUEUE', payload: queue })
-        return queue
+        const text = await response.text()
+        if (text) {
+          const queue = JSON.parse(text)
+          dispatch({ type: 'SET_SPOTIFY_QUEUE', payload: queue })
+          return queue
+        }
       }
     } catch (error) {
       if (!error.message.includes('403')) {
@@ -732,8 +771,13 @@ export function AppProvider({ children }) {
   }
 
   const updateSpotifyDevices = async () => {
-    const validUserData = await ensureValidSpotifyAuth()
-    if (!validUserData) return
+    const currentUserData = state.userData[state.currentUser]
+    let validUserData = currentUserData
+    
+    if (!hasValidSpotifyAuth(currentUserData)) {
+      validUserData = await ensureValidSpotifyAuth()
+      if (!validUserData) return
+    }
 
     try {
       const devices = await spotifyService.getDevices(validUserData.spotifyAuth.access_token)

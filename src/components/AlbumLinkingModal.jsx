@@ -2,10 +2,10 @@ import React, { useState, useEffect } from 'react'
 import { useAppContext } from '../hooks/useAppContext'
 import albumLinkingService from '../services/albumLinking'
 import spotifyService from '../services/spotify'
-import { hasValidSpotifyAuth } from '../utils/spotify'
+import { hasSpotifyConnected } from '../utils/spotify'
 
 function AlbumLinkingModal({ isOpen, onClose, albumData, catalogBarcode }) {
-  const { currentUser, userData, refreshUserData } = useAppContext()
+  const { currentUser, userData, refreshUserData, ensureValidSpotifyAuth } = useAppContext()
   const [loading, setLoading] = useState(false)
   const [searchResults, setSearchResults] = useState([])
   const [message, setMessage] = useState('')
@@ -15,8 +15,8 @@ function AlbumLinkingModal({ isOpen, onClose, albumData, catalogBarcode }) {
   // Get current user data
   const currentUserData = userData[currentUser]
   
-  // Check if user has valid Spotify auth
-  const hasSpotifyAuth = hasValidSpotifyAuth(currentUserData)
+  // Check if user has Spotify connected (but may need token refresh)
+  const hasSpotifyAuth = hasSpotifyConnected(currentUserData)
 
   // Search for album matches when modal opens
   useEffect(() => {
@@ -31,11 +31,20 @@ function AlbumLinkingModal({ isOpen, onClose, albumData, catalogBarcode }) {
     setSearchResults([])
     
     try {
+      // Ensure we have valid Spotify tokens
+      const validUserData = await ensureValidSpotifyAuth()
+      if (!validUserData) {
+        setMessage('Unable to refresh Spotify tokens. Please reconnect your Spotify account.')
+        setMessageType('error')
+        setLoading(false)
+        return
+      }
+      
       let results
       
       if (customSearchTerm) {
         // Manual search with custom term
-        results = await spotifyService.searchAlbums(customSearchTerm, currentUserData.spotifyAuth.access_token)
+        results = await spotifyService.searchAlbums(customSearchTerm, validUserData.spotifyAuth.access_token)
         // Add relevance scores for consistency (though they won't be as accurate)
         results = results.map(album => ({
           ...album,
@@ -45,7 +54,7 @@ function AlbumLinkingModal({ isOpen, onClose, albumData, catalogBarcode }) {
         // Automatic search using album data
         results = await albumLinkingService.searchForAlbum(
           albumData, 
-          currentUserData.spotifyAuth.access_token
+          validUserData.spotifyAuth.access_token
         )
       }
       

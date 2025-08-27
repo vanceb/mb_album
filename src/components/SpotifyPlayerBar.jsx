@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import { useAppContext } from '../hooks/useAppContext'
 import albumLinkingService from '../services/albumLinking'
 import spotifyService from '../services/spotify'
@@ -19,6 +19,7 @@ function SpotifyPlayerBar() {
     spotifyWebPlayback
   } = useAppContext()
   const navigate = useNavigate()
+  const location = useLocation()
   const [devices, setDevices] = useState([])
   const [showDeviceMenu, setShowDeviceMenu] = useState(false)
   const [showQueue, setShowQueue] = useState(false)
@@ -310,7 +311,9 @@ function SpotifyPlayerBar() {
   return (
     <>
       {/* Spacer to prevent content from being hidden behind fixed bar and queue */}
-      <div style={{ height: showQueue ? '320px' : '80px', transition: 'height 0.3s ease' }} />
+      {!location.pathname.startsWith('/album') && (
+        <div style={{ height: showQueue ? '320px' : '80px', transition: 'height 0.3s ease' }} />
+      )}
       
       {/* Queue Panel */}
       {showQueue && (
