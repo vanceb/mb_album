@@ -13,6 +13,7 @@ import api from '../services/api'
 function DynamicHeader() {
   const location = useLocation()
   const navigate = useNavigate()
+  const { catalog } = useAppContext()
   const [albumTitle, setAlbumTitle] = useState(null)
   
   // Extract barcode from album path
@@ -49,7 +50,8 @@ function DynamicHeader() {
   
   const getPageTitle = () => {
     if (location.pathname === '/') {
-      return 'Albums'
+      const albumCount = catalog.length
+      return `Albums (${albumCount})`
     } else if (location.pathname.startsWith('/album/')) {
       return albumTitle || 'Loading...'
     } else if (location.pathname === '/starred-tracks') {

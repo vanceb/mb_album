@@ -1,4 +1,4 @@
-from flask import Flask, render_template, render_template_string, request, jsonify, redirect, url_for, abort
+from flask import Flask, render_template, render_template_string, request, jsonify, redirect, url_for, abort, send_from_directory, make_response
 import csv
 import os
 import json
@@ -760,6 +760,76 @@ def api_refresh_catalog():
     except Exception as e:
         print(f"Error refreshing catalog: {e}")
         return jsonify({'success': False, 'error': str(e)}), 500
+
+# ============================================================================
+# STATIC FILE SERVING WITH CACHING
+# ============================================================================
+
+@app.route('/static/coverart/<path:filename>')
+def serve_coverart(filename):
+    """Serve cover art images with HTTP caching headers"""
+    try:
+        # Define the cover art directory
+        coverart_dir = os.path.join(app.static_folder or 'static', 'coverart')
+        
+        # Check if file exists
+        file_path = os.path.join(coverart_dir, filename)
+        if not os.path.exists(file_path):
+            abort(404)
+        
+        # Get file modification time for ETag and Last-Modified
+        file_stat = os.stat(file_path)
+        file_mtime = datetime.fromtimestamp(file_stat.st_mtime)
+        file_size = file_stat.st_size
+        
+        # Create ETag based on filename, size, and mtime
+        etag = f'"{filename}-{file_size}-{int(file_stat.st_mtime)}"'
+        
+        # Check if client has cached version
+        if_none_match = request.headers.get('If-None-Match')
+        if_modified_since = request.headers.get('If-Modified-Since')
+        
+        # Return 304 Not Modified if client has current version
+        if if_none_match == etag:
+            response = make_response('', 304)
+            response.headers['ETag'] = etag
+            response.headers['Cache-Control'] = 'public, max-age=2592000, immutable'  # 30 days
+            return response
+        
+        if if_modified_since:
+            try:
+                client_time = datetime.strptime(if_modified_since, '%a, %d %b %Y %H:%M:%S GMT')
+                if client_time >= file_mtime.replace(microsecond=0):
+                    response = make_response('', 304)
+                    response.headers['ETag'] = etag
+                    response.headers['Last-Modified'] = file_mtime.strftime('%a, %d %b %Y %H:%M:%S GMT')
+                    response.headers['Cache-Control'] = 'public, max-age=2592000, immutable'  # 30 days
+                    return response
+            except ValueError:
+                pass  # Invalid date format, continue with normal response
+        
+        # Serve the file with caching headers
+        response = make_response(send_from_directory(coverart_dir, filename))
+        
+        # Set caching headers
+        response.headers['Cache-Control'] = 'public, max-age=2592000, immutable'  # 30 days
+        response.headers['ETag'] = etag
+        response.headers['Last-Modified'] = file_mtime.strftime('%a, %d %b %Y %H:%M:%S GMT')
+        response.headers['Expires'] = (datetime.now() + timedelta(days=30)).strftime('%a, %d %b %Y %H:%M:%S GMT')
+        
+        # Add content type for images
+        if filename.lower().endswith(('.jpg', '.jpeg')):
+            response.headers['Content-Type'] = 'image/jpeg'
+        elif filename.lower().endswith('.png'):
+            response.headers['Content-Type'] = 'image/png'
+        elif filename.lower().endswith('.webp'):
+            response.headers['Content-Type'] = 'image/webp'
+        
+        return response
+        
+    except Exception as e:
+        print(f"Error serving cover art {filename}: {e}")
+        abort(404)
 
 # ============================================================================
 # REACT SPA SERVING
