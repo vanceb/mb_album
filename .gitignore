@@ -16,6 +16,8 @@ barcode_tracks.json
 manual_barcode.csv
 no_coverart.csv
 barcode_queue.db
+barcode_queue.db-shm
+barcode_queue.db-wal
 starred.csv
 starred_albums.csv
 
