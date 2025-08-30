@@ -1,0 +1,59 @@
+version: '3.8'
+
+services:
+  mb-album-tracker:
+    build: .
+    container_name: mb-album-tracker
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    volumes:
+      # Persistent data volume for all application data
+      - album_data:/data
+    environment:
+      # Data directory configuration
+      - DATA_PATH=/data
+      
+      # Spotify API configuration (set these in your .env file)
+      - SPOTIFY_CLIENT_SECRET=${SPOTIFY_CLIENT_SECRET}
+      - SPOTIFY_REDIRECT_URI=${SPOTIFY_REDIRECT_URI:-http://localhost:8000/spotify/callback}
+      
+      # Gunicorn configuration
+      - PORT=8000
+      - WORKERS=${WORKERS:-4}
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+      - TIMEOUT=${TIMEOUT:-120}
+      - MAX_REQUESTS=${MAX_REQUESTS:-1000}
+      - MAX_REQUESTS_JITTER=${MAX_REQUESTS_JITTER:-100}
+    
+    # Health check configuration
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      start_period: 5s
+      retries: 3
+    
+    # Resource limits (adjust based on your needs)
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+
+volumes:
+  # Named volume for persistent data storage
+  album_data:
+    driver: local
+    # Optional: specify a host path for the volume
+    # driver_opts:
+    #   type: none
+    #   o: bind
+    #   device: /path/to/your/album/data
+
+networks:
+  default:
+    name: mb-album-network

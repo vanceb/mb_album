@@ -14,11 +14,22 @@ load_dotenv()
 
 app = Flask(__name__)
 
-CATALOG_FILE = 'catalog.csv'
-CONFIG_FILE = 'csv_fields.json'
-TRACKS_CACHE_FILE = 'barcode_tracks.json'
-STARRED_FILE = 'starred.csv'
-STARRED_ALBUMS_FILE = 'starred_albums.csv'
+# Configurable data directory for Docker volume persistence
+DATA_PATH = os.getenv('DATA_PATH', '.')
+COVERART_PATH = os.path.join(DATA_PATH, 'coverart')
+STARRED_BACKUPS_PATH = os.path.join(DATA_PATH, 'starred_backups')
+
+# Ensure data directories exist
+os.makedirs(DATA_PATH, exist_ok=True)
+os.makedirs(COVERART_PATH, exist_ok=True) 
+os.makedirs(STARRED_BACKUPS_PATH, exist_ok=True)
+
+# Data files with configurable paths
+CATALOG_FILE = os.path.join(DATA_PATH, 'catalog.csv')
+CONFIG_FILE = os.path.join(DATA_PATH, 'csv_fields.json')
+TRACKS_CACHE_FILE = os.path.join(DATA_PATH, 'barcode_tracks.json')
+STARRED_FILE = os.path.join(DATA_PATH, 'starred.csv')
+STARRED_ALBUMS_FILE = os.path.join(DATA_PATH, 'starred_albums.csv')
 
 # Start background worker on app startup (lazy initialization)
 def startup():
@@ -102,7 +113,7 @@ def get_tracks(barcode, mbid):
 
 def remove_from_no_coverart_csv(barcode_to_remove):
     """Remove a barcode from the no_coverart.csv file"""
-    no_coverart_file = 'no_coverart.csv'
+    no_coverart_file = os.path.join(DATA_PATH, 'no_coverart.csv')
     
     if not os.path.exists(no_coverart_file):
         return
@@ -134,7 +145,7 @@ def remove_from_no_coverart_csv(barcode_to_remove):
 def update_no_coverart_cache():
     """Update the shared data no cover art cache"""
     try:
-        no_coverart_file = 'no_coverart.csv'
+        no_coverart_file = os.path.join(DATA_PATH, 'no_coverart.csv')
         no_coverart_data = []
         
         if os.path.exists(no_coverart_file):
@@ -261,7 +272,7 @@ def get_enriched_starred_tracks():
         tracks = get_tracks(barcode, mbid)
         
         # Get cover art URL
-        cover_url = f"/static/coverart/{barcode}.jpg" if os.path.exists(f"static/coverart/{barcode}.jpg") else None
+        cover_url = f"/static/coverart/{barcode}.jpg" if os.path.exists(os.path.join(COVERART_PATH, f"{barcode}.jpg")) else None
         
         for track_number in track_numbers:
             try:
@@ -450,7 +461,7 @@ def retry_coverart(barcode):
         mb_client = RateLimitedMusicBrainz(rate_limiter)
         
         # Attempt to download cover art
-        success = mb_client.download_cover_art(mbid, barcode, 'coverart')
+        success = mb_client.download_cover_art(mbid, barcode, COVERART_PATH)
         
         if success:
             # Remove from no_coverart.csv if download was successful
@@ -627,7 +638,7 @@ def api_sync_starred_albums():
             return jsonify({'success': False, 'error': 'syncId required'}), 400
         
         # Create backup directory if it doesn't exist
-        backup_dir = 'starred_backups'
+        backup_dir = STARRED_BACKUPS_PATH
         os.makedirs(backup_dir, exist_ok=True)
         
         # Save starred albums backup
@@ -652,7 +663,7 @@ def api_sync_starred_albums():
 def api_get_starred_albums_backup(sync_id):
     """API endpoint to get starred albums backup"""
     try:
-        backup_file = os.path.join('starred_backups', f'{sync_id}_albums.json')
+        backup_file = os.path.join(STARRED_BACKUPS_PATH, f'{sync_id}_albums.json')
         
         if not os.path.exists(backup_file):
             return jsonify({'success': False, 'error': 'Backup not found'}), 404
@@ -680,7 +691,7 @@ def api_sync_starred_tracks():
             return jsonify({'success': False, 'error': 'syncId required'}), 400
         
         # Create backup directory if it doesn't exist
-        backup_dir = 'starred_backups'
+        backup_dir = STARRED_BACKUPS_PATH
         os.makedirs(backup_dir, exist_ok=True)
         
         # Save starred tracks backup
@@ -705,7 +716,7 @@ def api_sync_starred_tracks():
 def api_get_starred_tracks_backup(sync_id):
     """API endpoint to get starred tracks backup"""
     try:
-        backup_file = os.path.join('starred_backups', f'{sync_id}_tracks.json')
+        backup_file = os.path.join(STARRED_BACKUPS_PATH, f'{sync_id}_tracks.json')
         
         if not os.path.exists(backup_file):
             return jsonify({'success': False, 'error': 'Backup not found'}), 404
@@ -769,8 +780,8 @@ def api_refresh_catalog():
 def serve_coverart(filename):
     """Serve cover art images with HTTP caching headers"""
     try:
-        # Define the cover art directory
-        coverart_dir = os.path.join(app.static_folder or 'static', 'coverart')
+        # Use configurable cover art directory  
+        coverart_dir = COVERART_PATH
         
         # Check if file exists
         file_path = os.path.join(coverart_dir, filename)
@@ -1001,6 +1012,40 @@ def spotify_refresh_token():
     except Exception as e:
         print(f"Spotify refresh error: {e}")
         return jsonify({'error': 'Token refresh failed'}), 500
+
+# ============================================================================
+# HEALTH CHECK ENDPOINT
+# ============================================================================
+
+@app.route('/health')
+def health_check():
+    """Health check endpoint for Docker/container orchestration"""
+    try:
+        # Check if data directory is accessible
+        if not os.path.exists(DATA_PATH):
+            raise Exception(f"Data directory not accessible: {DATA_PATH}")
+        
+        # Check if essential directories exist
+        for directory in [COVERART_PATH, STARRED_BACKUPS_PATH]:
+            if not os.path.exists(directory):
+                raise Exception(f"Required directory missing: {directory}")
+        
+        return jsonify({
+            'status': 'healthy',
+            'timestamp': datetime.now().isoformat(),
+            'data_path': DATA_PATH,
+            'directories': {
+                'coverart': os.path.exists(COVERART_PATH),
+                'starred_backups': os.path.exists(STARRED_BACKUPS_PATH)
+            }
+        }), 200
+        
+    except Exception as e:
+        return jsonify({
+            'status': 'unhealthy',
+            'error': str(e),
+            'timestamp': datetime.now().isoformat()
+        }), 503
 
 if __name__ == '__main__':
     app.run(debug=True, host='0.0.0.0', port=5000)

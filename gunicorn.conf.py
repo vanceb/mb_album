@@ -1,27 +1,25 @@
 # Gunicorn configuration file for MusicBrainz Album Tracker
+import os
 
-# Server socket
-bind = "0.0.0.0:8000"
+# Server socket - configurable for containerized environments
+port = os.getenv('PORT', '8000')
+bind = f"0.0.0.0:{port}"
 backlog = 2048
 
-# Worker processes
-workers = 4
+# Worker processes - configurable based on container resources
+workers = int(os.getenv('WORKERS', '4'))
 worker_class = "sync"
 worker_connections = 1000
-max_requests = 1000
-max_requests_jitter = 100
+max_requests = int(os.getenv('MAX_REQUESTS', '1000'))
+max_requests_jitter = int(os.getenv('MAX_REQUESTS_JITTER', '100'))
 preload_app = False
-timeout = 120
+timeout = int(os.getenv('TIMEOUT', '120'))
 keepalive = 2
 
-# Restart workers after this many requests, with up to `max_requests_jitter` extra
-max_requests = 1000
-max_requests_jitter = 100
-
-# Logging
+# Logging - configurable log level for production/debug
 accesslog = "-"
 errorlog = "-"
-loglevel = "info"
+loglevel = os.getenv('LOG_LEVEL', 'info')
 access_log_format = '%(h)s %(l)s %(u)s %(t)s "%(r)s" %(s)s %(b)s "%(f)s" "%(a)s" %(D)s'
 
 # Process naming

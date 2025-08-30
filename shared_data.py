@@ -8,6 +8,10 @@ import os
 import threading
 from typing import Dict, List, Any, Optional
 from datetime import datetime
+from dotenv import load_dotenv
+
+# Load environment variables
+load_dotenv()
 
 class SharedDataManager:
     """Manages shared data files that allow Flask to avoid database access"""
@@ -292,5 +296,7 @@ class SharedDataManager:
         except Exception as e:
             print(f"Error forcing catalog refresh: {e}")
 
-# Global instance
-shared_data = SharedDataManager()
+# Global instance with configurable data path
+data_path = os.getenv('DATA_PATH', '.')
+shared_data_dir = os.path.join(data_path, 'shared_data')
+shared_data = SharedDataManager(shared_data_dir)

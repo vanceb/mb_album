@@ -2,7 +2,12 @@ import threading
 import time
 import traceback
 import csv
+import os
 from typing import Optional
+from dotenv import load_dotenv
+
+# Load environment variables
+load_dotenv()
 from queue_manager import QueueManager
 from rate_limiter import AdaptiveRateLimiter
 from shared_data import shared_data
@@ -24,16 +29,17 @@ class BackgroundWorker:
     
     def __init__(self, catalog_file='catalog.csv', config_file='csv_fields.json', 
                  tracks_cache_file='barcode_tracks.json', coverart_folder='coverart',
-                 no_coverart_file='no_coverart.csv'):
+                 no_coverart_file='no_coverart.csv', db_path='barcode_queue.db'):
         self.catalog_file = catalog_file
         self.config_file = config_file
         self.tracks_cache_file = tracks_cache_file
         self.coverart_folder = coverart_folder
         self.no_coverart_file = no_coverart_file
+        self.db_path = db_path
         
-        # Initialize components
-        self.queue_manager = QueueManager()
-        self.rate_limiter = AdaptiveRateLimiter()
+        # Initialize components with configurable database path
+        self.queue_manager = QueueManager(db_path)
+        self.rate_limiter = AdaptiveRateLimiter(db_path)
         self.mb_client = RateLimitedMusicBrainz(self.rate_limiter)
         
         # Worker control
@@ -567,7 +573,23 @@ def get_worker() -> BackgroundWorker:
     global _worker_instance
     if _worker_instance is None:
         try:
-            _worker_instance = BackgroundWorker()
+            # Get configurable data paths from environment
+            data_path = os.getenv('DATA_PATH', '.')
+            catalog_file = os.path.join(data_path, 'catalog.csv')
+            config_file = os.path.join(data_path, 'csv_fields.json')
+            tracks_cache_file = os.path.join(data_path, 'barcode_tracks.json')
+            coverart_folder = os.path.join(data_path, 'coverart')
+            no_coverart_file = os.path.join(data_path, 'no_coverart.csv')
+            db_path = os.path.join(data_path, 'barcode_queue.db')
+            
+            _worker_instance = BackgroundWorker(
+                catalog_file=catalog_file,
+                config_file=config_file,
+                tracks_cache_file=tracks_cache_file,
+                coverart_folder=coverart_folder,
+                no_coverart_file=no_coverart_file,
+                db_path=db_path
+            )
         except Exception as e:
             print(f"Failed to initialize background worker: {e}")
             raise
