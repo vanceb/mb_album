@@ -2,7 +2,7 @@
 
 export const SPOTIFY_CONFIG = {
   CLIENT_ID: 'bf2410b819cb452eb0ff08b17005e414',
-  REDIRECT_URI: 'http://127.0.0.1:5000/spotify/callback',
+  REDIRECT_URI: `${window.location.origin}/spotify/callback`,
   SCOPES: [
     'user-read-playback-state',
     'user-modify-playback-state', 

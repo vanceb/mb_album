@@ -895,6 +895,7 @@ def serve_react_app(path):
 # Spotify Integration
 SPOTIFY_CLIENT_ID = 'bf2410b819cb452eb0ff08b17005e414'
 SPOTIFY_CLIENT_SECRET = os.getenv('SPOTIFY_CLIENT_SECRET')
+SPOTIFY_REDIRECT_URI = os.getenv('SPOTIFY_REDIRECT_URI', 'http://127.0.0.1:5000/spotify/callback')
 
 if not SPOTIFY_CLIENT_SECRET:
     print("WARNING: SPOTIFY_CLIENT_SECRET environment variable not set!")
@@ -917,7 +918,7 @@ def spotify_callback():
         token_data = {
             'grant_type': 'authorization_code',
             'code': code,
-            'redirect_uri': 'http://127.0.0.1:5000/spotify/callback',
+            'redirect_uri': SPOTIFY_REDIRECT_URI,
             'client_id': SPOTIFY_CLIENT_ID,
             'client_secret': SPOTIFY_CLIENT_SECRET
         }
