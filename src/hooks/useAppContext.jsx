@@ -217,6 +217,7 @@ export function AppProvider({ children }) {
   // Fetch current playback state from Spotify Web API
   const fetchCurrentPlayback = async (accessToken) => {
     try {
+      console.log('Fetching current playback state from Spotify Web API...')
       const [playbackResponse, queueResponse] = await Promise.all([
         fetch('https://api.spotify.com/v1/me/player', {
           headers: { 'Authorization': `Bearer ${accessToken}` }
@@ -226,32 +227,44 @@ export function AppProvider({ children }) {
         })
       ])
 
+      console.log('Playback response status:', playbackResponse.status)
+
       if (playbackResponse.ok) {
         const text = await playbackResponse.text()
         if (text) {
           const playbackData = JSON.parse(text)
-          console.log('Current playback from Web API:', playbackData)
+          console.log('✅ Current playback from Web API:', {
+            is_playing: playbackData.is_playing,
+            track: playbackData.item?.name,
+            artist: playbackData.item?.artists?.[0]?.name,
+            album: playbackData.item?.album?.name,
+            device: playbackData.device?.name
+          })
           dispatch({ type: 'SET_SPOTIFY_PLAYBACK', payload: playbackData })
         } else {
-          console.log('Empty playback response')
+          console.log('🟡 Empty playback response - no music playing')
           dispatch({ type: 'SET_SPOTIFY_PLAYBACK', payload: null })
         }
       } else if (playbackResponse.status === 204) {
         // No active playback
-        console.log('No active Spotify playback')
+        console.log('🟡 No active Spotify playback (204 status)')
         dispatch({ type: 'SET_SPOTIFY_PLAYBACK', payload: null })
+      } else {
+        console.warn('❌ Unexpected playback response status:', playbackResponse.status)
       }
 
       if (queueResponse.ok) {
         const text = await queueResponse.text()
         if (text) {
           const queueData = JSON.parse(text)
-          console.log('Current queue from Web API:', queueData)
+          console.log('✅ Current queue from Web API:', queueData?.queue?.length || 0, 'tracks')
           dispatch({ type: 'SET_SPOTIFY_QUEUE', payload: queueData })
         }
+      } else {
+        console.log('🟡 Queue response status:', queueResponse.status)
       }
     } catch (error) {
-      console.error('Error fetching playback state:', error)
+      console.error('❌ Error fetching playback state:', error)
     }
   }
 
@@ -262,39 +275,43 @@ export function AppProvider({ children }) {
       clearInterval(playbackPollingRef.current)
     }
     
-    // Store the token and its expiry to avoid constant state lookups
-    let cachedToken = accessToken
-    let lastRefreshTime = Date.now()
+    console.log('Starting playback polling with token:', accessToken?.substring(0, 20) + '...')
     
-    // Poll every 2 seconds for external device playback
+    // Poll every 3 seconds for external device playback (reduced frequency)
     playbackPollingRef.current = setInterval(async () => {
       try {
-        // Only check for token refresh every 30 seconds, not every poll
-        const now = Date.now()
-        if (now - lastRefreshTime > 30000) { // 30 seconds
-          const currentUserData = state.userData[state.currentUser]
-          if (!hasValidSpotifyAuth(currentUserData)) {
-            const validUserData = await ensureValidSpotifyAuth()
-            if (validUserData) {
-              cachedToken = validUserData.spotifyAuth.access_token
-              lastRefreshTime = now
-            } else {
-              return // Exit if we can't get valid token
-            }
+        // Get fresh user data on each poll to avoid stale closures
+        const currentUserData = state.userData[state.currentUser]
+        
+        if (!currentUserData) {
+          console.log('No current user data, stopping polling')
+          return
+        }
+        
+        let tokenToUse = currentUserData.spotifyAuth?.access_token
+        
+        // Check if token needs refresh
+        if (!hasValidSpotifyAuth(currentUserData)) {
+          console.log('Token expired, refreshing...')
+          const validUserData = await ensureValidSpotifyAuth()
+          if (validUserData) {
+            tokenToUse = validUserData.spotifyAuth.access_token
           } else {
-            cachedToken = currentUserData.spotifyAuth.access_token
-            lastRefreshTime = now
+            console.log('Could not get valid token, stopping polling')
+            return
           }
         }
         
-        // Use the cached token for the API call
-        if (cachedToken) {
-          await fetchCurrentPlayback(cachedToken)
+        // Use the token for the API call
+        if (tokenToUse) {
+          await fetchCurrentPlayback(tokenToUse)
+        } else {
+          console.log('No valid token available')
         }
       } catch (error) {
         console.error('Polling error:', error)
       }
-    }, 2000)
+    }, 3000) // Increased to 3 seconds to reduce API calls
   }
 
   // Initialize Spotify Web Playback SDK when user has Spotify auth

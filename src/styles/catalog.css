@@ -823,7 +823,6 @@
   .star-filter-icon, .refresh-btn {
     flex-shrink: 0;
   }
-}
   
   .album-grid {
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
