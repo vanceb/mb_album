@@ -2,7 +2,9 @@ version: '3.8'
 
 services:
   mb-album-tracker:
-    build: .
+    # For docker deployment use registry version
+    image: vanceb/mb-album:latest
+      #build: .
     container_name: mb-album-tracker
     restart: unless-stopped
     ports:
