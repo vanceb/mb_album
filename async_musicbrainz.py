@@ -347,35 +347,49 @@ class RateLimitedMusicBrainz:
         existing_files_after = set(glob.glob(os.path.join(folder, f"{barcode}*.jpg")))
         new_files = existing_files_after - existing_files_before
 
-        # Return results based on whether we downloaded anything NEW
+        # Check if primary cover exists
+        primary_cover = os.path.join(folder, f"{barcode}.jpg")
+        primary_exists = os.path.exists(primary_cover)
+
+        # Check if ANY cover files exist (including alternatives from previous downloads)
+        has_any_covers = len(existing_files_after) > 0
+
+        # Determine success based on: new downloads OR found any covers (even if they existed before)
         if new_files:
             print(f"[COVER ART] Successfully downloaded {len(new_files)} new cover file(s)")
-
-            # If we didn't get a direct cover but got alternatives, copy first available one as primary
-            primary_cover = os.path.join(folder, f"{barcode}.jpg")
-            if not os.path.exists(primary_cover):
-                # Find the first alternative that actually exists (might not be -1 if it had no cover)
-                alternative_pattern = os.path.join(folder, f"{barcode}-*.jpg")
-                alternatives = sorted(glob.glob(alternative_pattern))
-
-                if alternatives:
-                    first_available = alternatives[0]
-                    import shutil
-                    shutil.copy2(first_available, primary_cover)
-                    print(f"[COVER ART] Copied {os.path.basename(first_available)} as primary cover: {barcode}.jpg")
-                else:
-                    # This shouldn't happen if we downloaded new files, but handle it
-                    print(f"[COVER ART ERROR] Downloaded files but can't find alternatives")
-                    return False
-
-            return True
         elif found_any:
-            # Files exist but were already there before this attempt
-            print(f"[COVER ART] Cover art already exists (no new downloads)")
-            return False
+            print(f"[COVER ART] Cover files already exist from previous download")
+        elif has_any_covers:
+            print(f"[COVER ART] Found {len(existing_files_after)} existing cover file(s) on disk")
         else:
             print(f"[COVER ART] No cover art available from any source")
             self._log_permanent_failure(barcode, mbid, "No cover art from direct or related releases")
+            return False
+
+        # If we have any covers (new or existing) but no primary, create primary from first alternative
+        if not primary_exists:
+            # Find the first alternative that actually exists (might not be -1 if it had no cover)
+            alternative_pattern = os.path.join(folder, f"{barcode}-*.jpg")
+            alternatives = sorted(glob.glob(alternative_pattern))
+
+            if alternatives:
+                first_available = alternatives[0]
+                import shutil
+                shutil.copy2(first_available, primary_cover)
+                print(f"[COVER ART] Copied {os.path.basename(first_available)} as primary cover: {barcode}.jpg")
+                # Successfully created primary from alternative - return True
+                return True
+            else:
+                # This shouldn't happen if found_any is True, but handle it
+                print(f"[COVER ART ERROR] Found covers but no files exist on disk")
+                return False
+
+        # Primary exists - return True only if we downloaded something new, False if it already existed
+        if new_files:
+            print(f"[COVER ART] Primary cover exists and new files downloaded")
+            return True
+        else:
+            print(f"[COVER ART] Primary cover already exists, no new downloads needed")
             return False
 
 
