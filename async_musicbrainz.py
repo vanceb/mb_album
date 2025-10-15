@@ -185,7 +185,7 @@ class RateLimitedMusicBrainz:
             import traceback
             traceback.print_exc()
 
-    def _download_cover_art_image(self, mbid: str, barcode: str, folder: str, suffix: str = "") -> bool:
+    def _download_cover_art_image(self, mbid: str, barcode: str, folder: str, suffix: str = "", skip_if_exists: bool = True) -> bool:
         """
         Internal method to download a single cover art image.
 
@@ -194,14 +194,15 @@ class RateLimitedMusicBrainz:
             barcode: Barcode for filename
             folder: Destination folder
             suffix: Filename suffix (e.g., "", "-rg", "-1", "-2")
+            skip_if_exists: If True, skip download if file already exists (default True)
 
         Returns:
-            True if successful, False otherwise
+            True if successful download OR file already exists, False if no cover available
         """
         dest_path = os.path.join(folder, f"{barcode}{suffix}.jpg")
 
-        # Check if file already exists
-        if os.path.exists(dest_path):
+        # Check if file already exists (only skip if requested)
+        if skip_if_exists and os.path.exists(dest_path):
             file_size = os.path.getsize(dest_path)
             if file_size > 0:
                 print(f"[COVER ART] File already exists: {dest_path} ({file_size} bytes)")
@@ -276,10 +277,11 @@ class RateLimitedMusicBrainz:
             try_related: If True, try release group and related releases on failure
 
         Returns:
-            bool: True if at least one cover art source was found, False otherwise
+            bool: True if at least one NEW cover art was downloaded, False otherwise
         """
         import sys
         from datetime import datetime
+        import glob
 
         timestamp = datetime.now().strftime("%H:%M:%S")
         print(f"[COVER ART {timestamp}] Starting smart download for barcode={barcode}, mbid={mbid}")
@@ -294,15 +296,27 @@ class RateLimitedMusicBrainz:
             print(f"[COVER ART ERROR] Failed to create folder: {e}")
             return False
 
+        # Track what files existed BEFORE this download attempt
+        existing_files_before = set(glob.glob(os.path.join(folder, f"{barcode}*.jpg")))
+        print(f"[COVER ART DEBUG] Files before download: {len(existing_files_before)}")
+
         found_any = False
 
         # Step 1: Try direct release MBID
         print(f"[COVER ART] Step 1: Trying direct release MBID")
-        if self._download_cover_art_image(mbid, barcode, folder, ""):
+        if self._download_cover_art_image(mbid, barcode, folder, "", skip_if_exists=False):
             print(f"[COVER ART SUCCESS] Direct release cover art found")
             found_any = True
             if not try_related:
-                return True
+                # Check if we actually downloaded something new
+                existing_files_after = set(glob.glob(os.path.join(folder, f"{barcode}*.jpg")))
+                new_files = existing_files_after - existing_files_before
+                if new_files:
+                    print(f"[COVER ART] Downloaded {len(new_files)} new file(s)")
+                    return True
+                else:
+                    print(f"[COVER ART] File already existed, no new download")
+                    return False
 
         # If direct failed or we want alternatives, try release group and related releases
         if try_related and not found_any:
@@ -329,22 +343,38 @@ class RateLimitedMusicBrainz:
             except Exception as e:
                 print(f"[COVER ART] Error trying related releases: {e}")
 
-        # Return results
-        if found_any:
-            print(f"[COVER ART] Found cover art from at least one source")
+        # Check if we downloaded any NEW files
+        existing_files_after = set(glob.glob(os.path.join(folder, f"{barcode}*.jpg")))
+        new_files = existing_files_after - existing_files_before
 
-            # If we didn't get a direct cover but got alternatives, copy first one as primary
+        # Return results based on whether we downloaded anything NEW
+        if new_files:
+            print(f"[COVER ART] Successfully downloaded {len(new_files)} new cover file(s)")
+
+            # If we didn't get a direct cover but got alternatives, copy first available one as primary
             primary_cover = os.path.join(folder, f"{barcode}.jpg")
             if not os.path.exists(primary_cover):
-                first_alt = os.path.join(folder, f"{barcode}-1.jpg")
-                if os.path.exists(first_alt):
+                # Find the first alternative that actually exists (might not be -1 if it had no cover)
+                alternative_pattern = os.path.join(folder, f"{barcode}-*.jpg")
+                alternatives = sorted(glob.glob(alternative_pattern))
+
+                if alternatives:
+                    first_available = alternatives[0]
                     import shutil
-                    shutil.copy2(first_alt, primary_cover)
-                    print(f"[COVER ART] Copied first alternative as primary cover: {barcode}.jpg")
+                    shutil.copy2(first_available, primary_cover)
+                    print(f"[COVER ART] Copied {os.path.basename(first_available)} as primary cover: {barcode}.jpg")
+                else:
+                    # This shouldn't happen if we downloaded new files, but handle it
+                    print(f"[COVER ART ERROR] Downloaded files but can't find alternatives")
+                    return False
 
             return True
+        elif found_any:
+            # Files exist but were already there before this attempt
+            print(f"[COVER ART] Cover art already exists (no new downloads)")
+            return False
         else:
-            print(f"[COVER ART] No cover art found from any source")
+            print(f"[COVER ART] No cover art available from any source")
             self._log_permanent_failure(barcode, mbid, "No cover art from direct or related releases")
             return False
 
