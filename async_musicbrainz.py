@@ -384,13 +384,14 @@ class RateLimitedMusicBrainz:
                 print(f"[COVER ART ERROR] Found covers but no files exist on disk")
                 return False
 
-        # Primary exists - return True only if we downloaded something new, False if it already existed
+        # Primary exists - always return True (cover art is available)
+        # The album should be removed from no-coverart list regardless of whether
+        # the cover was just downloaded or already existed
         if new_files:
             print(f"[COVER ART] Primary cover exists and new files downloaded")
-            return True
         else:
             print(f"[COVER ART] Primary cover already exists, no new downloads needed")
-            return False
+        return True
 
 
 class MusicBrainzError(Exception):
