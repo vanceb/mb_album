@@ -1,40 +1,141 @@
 #!/bin/bash
 # Data migration helper for MB Album Tracker
+# Usage: ./migrate-data.sh [backup|restore]
 
 set -e
 
-if [ ! -d "data_backup" ] || [ -z "$(ls -A data_backup 2>/dev/null)" ]; then
-    echo "❌ No data found in data_backup/ directory"
-    echo "📁 Create data_backup/ directory and copy your data files:"
-    echo "   mkdir -p data_backup"
-    echo "   cp catalog.csv starred*.csv *.json *.db data_backup/"
-    echo "   cp -r coverart data_backup/"
+ARCHIVE_NAME="album-data.tgz"
+
+show_usage() {
+    echo "Usage: $0 [backup|restore]"
+    echo ""
+    echo "Commands:"
+    echo "  backup   - Create ${ARCHIVE_NAME} with all data files"
+    echo "  restore  - Deploy ${ARCHIVE_NAME} to Docker volume"
+    echo ""
+    echo "Examples:"
+    echo "  ./migrate-data.sh backup    # Creates archive from current directory"
+    echo "  ./migrate-data.sh restore   # Deploys archive to Docker production"
     exit 1
-fi
+}
 
-echo "📁 Found data files in data_backup/"
-ls -la data_backup/
+backup_data() {
+    echo "📦 Creating backup archive..."
 
-echo "🔄 Migrating data to Docker volume..."
+    # List of files/directories to backup
+    FILES_TO_BACKUP=(
+        "catalog.csv"
+        "starred.csv"
+        "starred_albums.csv"
+        "manual_barcode.csv"
+        "no_coverart.csv"
+        "barcode_tracks.json"
+        "barcode_queue.db"
+        "barcode_queue.db-shm"
+        "barcode_queue.db-wal"
+        "coverart"
+        "shared_data"
+    )
 
-# Stop container if running
-echo "🛑 Stopping container..."
-docker-compose down 2>/dev/null || true
+    # Build list of files that actually exist
+    EXISTING_FILES=()
+    for file in "${FILES_TO_BACKUP[@]}"; do
+        if [ -e "$file" ]; then
+            EXISTING_FILES+=("$file")
+            echo "  ✓ Found: $file"
+        else
+            echo "  ⚠ Missing: $file (skipping)"
+        fi
+    done
 
-# Copy data to volume
-echo "📦 Copying data files..."
-docker run --rm \
-    -v mb_album_album_data:/data \
-    -v "$(pwd)/data_backup":/backup \
-    alpine sh -c "
-        echo 'Copying files...'
-        cp -r /backup/* /data/ 2>/dev/null || echo 'Some files may not have copied (this is normal)'
-        echo 'Setting permissions...'
-        chown -R 999:999 /data/* 2>/dev/null || true
-        echo 'Migration complete!'
-        echo 'Files in volume:'
-        ls -la /data/
-    "
+    if [ ${#EXISTING_FILES[@]} -eq 0 ]; then
+        echo "❌ No data files found to backup!"
+        exit 1
+    fi
 
-echo "✅ Data migration complete!"
-echo "🚀 Start the application with: docker-compose up -d"
+    # Create the archive
+    echo ""
+    echo "📦 Creating ${ARCHIVE_NAME}..."
+    echo "   (This may take a while for large coverart directories...)"
+    tar czf "${ARCHIVE_NAME}" "${EXISTING_FILES[@]}" || {
+        echo "❌ Failed to create archive"
+        exit 1
+    }
+
+    # Show results
+    ARCHIVE_SIZE=$(du -h "${ARCHIVE_NAME}" | cut -f1)
+    echo ""
+    echo "✅ Backup complete!"
+    echo "📦 Archive: ${ARCHIVE_NAME}"
+    echo "📊 Size: ${ARCHIVE_SIZE}"
+    echo ""
+    echo "💡 Next steps:"
+    echo "   1. Transfer ${ARCHIVE_NAME} to your production system"
+    echo "   2. Run: ./migrate-data.sh restore"
+}
+
+restore_data() {
+    echo "🔄 Restoring data from archive..."
+
+    # Check if archive exists
+    if [ ! -f "${ARCHIVE_NAME}" ]; then
+        echo "❌ Archive not found: ${ARCHIVE_NAME}"
+        echo "💡 Make sure you've transferred the backup file to this directory"
+        exit 1
+    fi
+
+    # Show archive info
+    ARCHIVE_SIZE=$(du -h "${ARCHIVE_NAME}" | cut -f1)
+    echo "📦 Archive: ${ARCHIVE_NAME} (${ARCHIVE_SIZE})"
+    echo ""
+
+    # List contents
+    echo "📋 Archive contents:"
+    tar tzf "${ARCHIVE_NAME}" | head -20
+    echo ""
+
+    # Stop container if running
+    echo "🛑 Stopping Docker containers..."
+    docker-compose down 2>/dev/null || true
+    echo ""
+
+    # Create temporary directory for extraction
+    TEMP_DIR=$(mktemp -d)
+    echo "📂 Extracting to temporary directory..."
+    tar xzf "${ARCHIVE_NAME}" -C "${TEMP_DIR}"
+
+    # Copy data to Docker volume
+    echo "📦 Deploying to Docker volume..."
+    docker run --rm \
+        -v mb_album_album_data:/data \
+        -v "${TEMP_DIR}":/backup \
+        alpine sh -c "
+            echo 'Copying files to volume...'
+            cp -r /backup/* /data/ 2>/dev/null || echo 'Some files may not have copied'
+            echo 'Setting permissions...'
+            chown -R 999:999 /data/* 2>/dev/null || true
+            echo ''
+            echo 'Files in Docker volume:'
+            ls -lah /data/ | head -20
+        "
+
+    # Cleanup
+    rm -rf "${TEMP_DIR}"
+
+    echo ""
+    echo "✅ Restore complete!"
+    echo "🚀 Start the application with: docker-compose up -d"
+}
+
+# Main script
+case "${1:-}" in
+    backup)
+        backup_data
+        ;;
+    restore)
+        restore_data
+        ;;
+    *)
+        show_usage
+        ;;
+esac
