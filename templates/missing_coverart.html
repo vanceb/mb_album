@@ -135,7 +135,7 @@ async function retryCoverArt(barcode, artist, album) {
     status.style.color = '#007bff';
     
     try {
-        const response = await fetch(`/queue/retry-coverart/${barcode}`, {
+        const response = await fetch(`/admin/queue/retry-coverart/${barcode}`, {
             method: 'POST'
         });
         
