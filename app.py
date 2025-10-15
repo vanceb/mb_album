@@ -526,44 +526,59 @@ def no_coverart_list():
 
 @app.route('/admin/queue/retry-coverart/<barcode>', methods=['POST'])
 def retry_coverart(barcode):
-    """Retry cover art download for a specific barcode"""
+    """Retry cover art download for a specific barcode using smart fallback"""
     try:
         # Find the album in catalog to get MBID
         album = shared_data.get_catalog_item(barcode)
         if not album:
             return jsonify({'success': False, 'error': 'Album not found in catalog'}), 404
-        
+
         mbid = album.get('MusicBrainz ID')
         if not mbid:
             return jsonify({'success': False, 'error': 'No MusicBrainz ID available for this album'}), 400
-        
+
         # Import the MusicBrainz client
         from async_musicbrainz import RateLimitedMusicBrainz
         from rate_limiter import AdaptiveRateLimiter
-        
+
         rate_limiter = AdaptiveRateLimiter()
         mb_client = RateLimitedMusicBrainz(rate_limiter)
-        
-        # Attempt to download cover art
-        success = mb_client.download_cover_art(mbid, barcode, COVERART_PATH)
-        
+
+        # Attempt to download cover art with smart fallback
+        success = mb_client.download_cover_art(mbid, barcode, COVERART_PATH, try_related=True)
+
         if success:
             # Remove from no_coverart.csv if download was successful
             remove_from_no_coverart_csv(barcode)
-            
+
             # Update shared data cache to reflect the change
             update_no_coverart_cache()
-            
+
+            # Check what cover art files were created
+            import glob
+            cover_files = glob.glob(os.path.join(COVERART_PATH, f"{barcode}*.jpg"))
+            cover_files_info = []
+            for file_path in sorted(cover_files):
+                filename = os.path.basename(file_path)
+                size = os.path.getsize(file_path)
+                cover_files_info.append({
+                    'filename': filename,
+                    'url': f'/static/coverart/{filename}',
+                    'size': size
+                })
+
             return jsonify({
-                'success': True, 
-                'message': f'Cover art downloaded successfully for {album.get("Artist", "Unknown")} - {album.get("Album/Release", "Unknown")}'
+                'success': True,
+                'message': f'Cover art downloaded successfully for {album.get("Artist", "Unknown")} - {album.get("Album/Release", "Unknown")}',
+                'covers': cover_files_info,
+                'count': len(cover_files_info)
             })
         else:
             return jsonify({
-                'success': False, 
-                'error': 'Cover art not available or download failed'
+                'success': False,
+                'error': 'Cover art not available from any source (direct, release group, or related releases)'
             })
-            
+
     except Exception as e:
         print(f"Error retrying cover art for {barcode}: {e}")
         import traceback
