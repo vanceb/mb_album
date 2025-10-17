@@ -10,6 +10,9 @@ __pycache__
 *secret.py
 spotify_token.json
 
+# Docker local configuration
+docker-compose.override.yml
+
 # Data Files
 catalog.csv
 barcode_tracks.json
@@ -23,6 +26,8 @@ starred_albums.csv
 
 # User data backups
 starred_backups/
+album-data.tgz
+*.tgz
 
 # React build files
 node_modules/

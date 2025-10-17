@@ -1,0 +1,28 @@
+# Docker Compose Override for Local Builds
+#
+# This file enables building the Docker image locally instead of pulling
+# from a registry. This is necessary when deploying to different architectures
+# (e.g., Raspberry Pi ARM vs x86_64 servers).
+#
+# Usage:
+#   1. Copy this file: cp docker-compose.override.yml.example docker-compose.override.yml
+#   2. Run: docker-compose build
+#   3. Start: docker-compose up -d
+#
+# The deploy.sh script handles this automatically.
+
+version: '3.8'
+
+services:
+  mb-album-tracker:
+    # Build from local Dockerfile instead of pulling image
+    build: .
+
+    # Tag the locally-built image
+    image: mb-album:local
+
+    # You can override other settings here as needed:
+    # environment:
+    #   - WORKERS=8
+    # ports:
+    #   - "8080:8000"
