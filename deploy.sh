@@ -348,10 +348,24 @@ restore_data_impl() {
         log_info "Extracting archive..."
         tar xzf "${ARCHIVE_NAME}" -C "${TEMP_DIR}"
 
+        # Determine the correct volume name
+        VOLUME_NAME=$(docker inspect mb-album-tracker 2>/dev/null | grep -o '"Name": "[^"]*album_data"' | head -1 | cut -d'"' -f4)
+        if [ -z "$VOLUME_NAME" ]; then
+            # Try common volume names
+            if docker volume ls | grep -q "mb_album_album_data"; then
+                VOLUME_NAME="mb_album_album_data"
+            elif docker volume ls | grep -q "mb-album_album_data"; then
+                VOLUME_NAME="mb-album_album_data"
+            else
+                VOLUME_NAME="mb_album_album_data"
+                log_warning "No existing volume found, will create: $VOLUME_NAME"
+            fi
+        fi
+
         # Copy to volume
-        log_info "Copying data to Docker volume..."
+        log_info "Copying data to Docker volume: $VOLUME_NAME"
         docker run --rm \
-            -v ${PROJECT_NAME}_album_data:/data \
+            -v ${VOLUME_NAME}:/data \
             -v "${TEMP_DIR}":/backup \
             alpine sh -c "
                 cp -r /backup/* /data/ 2>/dev/null || echo 'Some files may not have copied'

@@ -104,10 +104,26 @@ restore_data() {
     echo "📂 Extracting to temporary directory..."
     tar xzf "${ARCHIVE_NAME}" -C "${TEMP_DIR}"
 
-    # Copy data to Docker volume
-    echo "📦 Deploying to Docker volume..."
+    # Determine the correct volume name
+    # Try to detect from running container first
+    VOLUME_NAME=$(docker inspect mb-album-tracker 2>/dev/null | grep -o '"Name": "[^"]*album_data"' | head -1 | cut -d'"' -f4)
+
+    # If no running container, check what volumes exist
+    if [ -z "$VOLUME_NAME" ]; then
+        if docker volume ls | grep -q "mb_album_album_data"; then
+            VOLUME_NAME="mb_album_album_data"
+        elif docker volume ls | grep -q "mb-album_album_data"; then
+            VOLUME_NAME="mb-album_album_data"
+        else
+            # Default to directory-based name
+            VOLUME_NAME="mb_album_album_data"
+            echo "⚠️  No existing volume found, will create: $VOLUME_NAME"
+        fi
+    fi
+
+    echo "📦 Deploying to Docker volume: $VOLUME_NAME"
     docker run --rm \
-        -v mb_album_album_data:/data \
+        -v ${VOLUME_NAME}:/data \
         -v "${TEMP_DIR}":/backup \
         alpine sh -c "
             echo 'Copying files to volume...'
