@@ -142,6 +142,90 @@ def remove_from_no_coverart_csv(barcode_to_remove):
     except Exception as e:
         print(f"Error removing {barcode_to_remove} from no_coverart.csv: {e}")
 
+def rebuild_no_coverart_csv():
+    """Rebuild no_coverart.csv from catalog and file system as authoritative sources"""
+    import csv
+    import os
+    from datetime import datetime
+    
+    print("[REBUILD] Starting rebuild of no_coverart.csv from catalog and file system")
+    
+    try:
+        # File paths
+        catalog_file = os.path.join(DATA_PATH, 'catalog.csv')
+        no_coverart_file = os.path.join(DATA_PATH, 'no_coverart.csv')
+        coverart_dir = COVERART_PATH
+        
+        print(f"[REBUILD] Catalog file: {catalog_file}")
+        print(f"[REBUILD] Cover art directory: {coverart_dir}")
+        print(f"[REBUILD] Target file: {no_coverart_file}")
+        
+        # Check if catalog exists
+        if not os.path.exists(catalog_file):
+            print(f"[REBUILD ERROR] Catalog file does not exist: {catalog_file}")
+            return False
+        
+        # Ensure coverart directory exists
+        os.makedirs(coverart_dir, exist_ok=True)
+        
+        # Load catalog
+        catalog_albums = []
+        with open(catalog_file, 'r', encoding='utf-8') as f:
+            reader = csv.DictReader(f)
+            catalog_albums = list(reader)
+        
+        print(f"[REBUILD] Loaded {len(catalog_albums)} albums from catalog")
+        
+        # Get list of existing cover art files (without extension)
+        existing_covers = set()
+        if os.path.exists(coverart_dir):
+            for filename in os.listdir(coverart_dir):
+                if filename.lower().endswith('.jpg'):
+                    barcode = os.path.splitext(filename)[0]
+                    existing_covers.add(barcode)
+        
+        print(f"[REBUILD] Found {len(existing_covers)} existing cover art files")
+        
+        # Find albums missing cover art
+        missing_coverart = []
+        for album in catalog_albums:
+            barcode = album.get('Barcode', '').strip()
+            if not barcode:
+                continue
+                
+            if barcode not in existing_covers:
+                artist = album.get('Artist', 'Unknown Artist')
+                album_name = album.get('Album/Release', 'Unknown Album')
+                missing_coverart.append({
+                    'Barcode': barcode,
+                    'Artist': artist,
+                    'Album': album_name
+                })
+        
+        print(f"[REBUILD] Found {len(missing_coverart)} albums missing cover art")
+        
+        # Write new no_coverart.csv file
+        with open(no_coverart_file, 'w', newline='', encoding='utf-8') as f:
+            if missing_coverart:
+                fieldnames = ['Barcode', 'Artist', 'Album']
+                writer = csv.DictWriter(f, fieldnames=fieldnames)
+                writer.writeheader()
+                writer.writerows(missing_coverart)
+        
+        print(f"[REBUILD SUCCESS] Created new no_coverart.csv with {len(missing_coverart)} entries")
+        
+        # Update cache
+        shared_data.update_no_coverart_cache(missing_coverart)
+        print(f"[REBUILD] Updated cache with {len(missing_coverart)} albums")
+        
+        return True
+        
+    except Exception as e:
+        print(f"[REBUILD ERROR] Failed to rebuild no_coverart.csv: {e}")
+        import traceback
+        traceback.print_exc()
+        return False
+
 def update_no_coverart_cache():
     """Update the shared data no cover art cache"""
     try:
@@ -442,44 +526,59 @@ def no_coverart_list():
 
 @app.route('/admin/queue/retry-coverart/<barcode>', methods=['POST'])
 def retry_coverart(barcode):
-    """Retry cover art download for a specific barcode"""
+    """Retry cover art download for a specific barcode using smart fallback"""
     try:
         # Find the album in catalog to get MBID
         album = shared_data.get_catalog_item(barcode)
         if not album:
             return jsonify({'success': False, 'error': 'Album not found in catalog'}), 404
-        
+
         mbid = album.get('MusicBrainz ID')
         if not mbid:
             return jsonify({'success': False, 'error': 'No MusicBrainz ID available for this album'}), 400
-        
+
         # Import the MusicBrainz client
         from async_musicbrainz import RateLimitedMusicBrainz
         from rate_limiter import AdaptiveRateLimiter
-        
+
         rate_limiter = AdaptiveRateLimiter()
         mb_client = RateLimitedMusicBrainz(rate_limiter)
-        
-        # Attempt to download cover art
-        success = mb_client.download_cover_art(mbid, barcode, COVERART_PATH)
-        
+
+        # Attempt to download cover art with smart fallback
+        success = mb_client.download_cover_art(mbid, barcode, COVERART_PATH, try_related=True)
+
         if success:
             # Remove from no_coverart.csv if download was successful
             remove_from_no_coverart_csv(barcode)
-            
+
             # Update shared data cache to reflect the change
             update_no_coverart_cache()
-            
+
+            # Check what cover art files were created
+            import glob
+            cover_files = glob.glob(os.path.join(COVERART_PATH, f"{barcode}*.jpg"))
+            cover_files_info = []
+            for file_path in sorted(cover_files):
+                filename = os.path.basename(file_path)
+                size = os.path.getsize(file_path)
+                cover_files_info.append({
+                    'filename': filename,
+                    'url': f'/static/coverart/{filename}',
+                    'size': size
+                })
+
             return jsonify({
-                'success': True, 
-                'message': f'Cover art downloaded successfully for {album.get("Artist", "Unknown")} - {album.get("Album/Release", "Unknown")}'
+                'success': True,
+                'message': f'Cover art downloaded successfully for {album.get("Artist", "Unknown")} - {album.get("Album/Release", "Unknown")}',
+                'covers': cover_files_info,
+                'count': len(cover_files_info)
             })
         else:
             return jsonify({
-                'success': False, 
-                'error': 'Cover art not available or download failed'
+                'success': False,
+                'error': 'Cover art not available from any source (direct, release group, or related releases)'
             })
-            
+
     except Exception as e:
         print(f"Error retrying cover art for {barcode}: {e}")
         import traceback
@@ -507,6 +606,16 @@ def missing_coverart():
         enriched_albums.append(album)
     
     return render_template('missing_coverart.html', albums=enriched_albums)
+
+@app.route('/admin/rebuild-no-coverart', methods=['POST'])
+def rebuild_no_coverart_endpoint():
+    """Admin endpoint to rebuild no_coverart.csv from catalog and file system"""
+    try:
+        rebuild_no_coverart_csv()
+        return jsonify({'success': True, 'message': 'no_coverart.csv rebuilt successfully'})
+    except Exception as e:
+        print(f"[REBUILD ERROR] Failed to rebuild no_coverart.csv: {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
 
 @app.route('/admin/starred-tracks')
 def starred_tracks():

@@ -10,9 +10,12 @@
         <div>
             <p style="margin: 0; color: #666;">Manage albums that don't have cover art downloaded. You can retry downloads or view album details.</p>
         </div>
-        <div>
-            <button onclick="refreshList()" style="margin-right: 1rem; padding: 0.5rem 1rem; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer;">
+        <div style="display: flex; gap: 1rem; align-items: center;">
+            <button onclick="refreshList()" style="padding: 0.5rem 1rem; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer;">
                 <i class="fas fa-sync-alt"></i> Refresh List
+            </button>
+            <button onclick="rebuildNoCoverArt()" style="padding: 0.5rem 1rem; background: #6f42c1; color: white; border: none; border-radius: 4px; cursor: pointer;">
+                <i class="fas fa-hammer"></i> Rebuild List
             </button>
             <button onclick="retryAllCoverArt()" style="padding: 0.5rem 1rem; background: #28a745; color: white; border: none; border-radius: 4px; cursor: pointer;">
                 <i class="fas fa-download"></i> Retry All
@@ -92,6 +95,33 @@ async function refreshList() {
     }
 }
 
+async function rebuildNoCoverArt() {
+    if (!confirm('Are you sure you want to rebuild the no-coverart list from the catalog and cover art files? This will replace the current list.')) {
+        return;
+    }
+    
+    try {
+        const response = await fetch('/admin/rebuild-no-coverart', {
+            method: 'POST'
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+            showNotification('no_coverart.csv rebuilt successfully', 'success');
+            // Refresh the page to show updated list
+            setTimeout(() => {
+                location.reload();
+            }, 1500);
+        } else {
+            showNotification(`Failed to rebuild list: ${data.error || 'Unknown error'}`, 'error');
+        }
+    } catch (error) {
+        console.error('Error rebuilding list:', error);
+        showNotification('Error rebuilding list', 'error');
+    }
+}
+
 async function retryCoverArt(barcode, artist, album) {
     const button = document.getElementById(`retry-btn-${barcode}`);
     const status = document.getElementById(`status-${barcode}`);
@@ -105,7 +135,7 @@ async function retryCoverArt(barcode, artist, album) {
     status.style.color = '#007bff';
     
     try {
-        const response = await fetch(`/queue/retry-coverart/${barcode}`, {
+        const response = await fetch(`/admin/queue/retry-coverart/${barcode}`, {
             method: 'POST'
         });
         

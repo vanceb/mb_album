@@ -54,9 +54,8 @@ COPY --from=frontend-builder /app/static/dist/ ./static/dist/
 # Copy version file if it exists
 COPY version.py ./
 
-# Create static directory and set permissions
-RUN mkdir -p ./static/coverart && \
-    chown -R appuser:appuser /app && \
+# Set permissions
+RUN chown -R appuser:appuser /app && \
     chown -R appuser:appuser /data
 
 # Switch to non-root user

@@ -97,7 +97,7 @@
 <script>
 async function refreshStats() {
     try {
-        const response = await fetch('/queue/stats');
+        const response = await fetch('/admin/queue/stats');
         const data = await response.json();
         
         // Reload the page with updated stats
@@ -110,7 +110,7 @@ async function refreshStats() {
 
 async function loadFailedBarcodes() {
     try {
-        const response = await fetch('/queue/failed');
+        const response = await fetch('/admin/queue/failed');
         const failed = await response.json();
         
         const section = document.getElementById('failed-section');
@@ -141,7 +141,7 @@ async function loadFailedBarcodes() {
 
 async function retryBarcode(barcode) {
     try {
-        const response = await fetch(`/queue/retry/${barcode}`, {
+        const response = await fetch(`/admin/queue/retry/${barcode}`, {
             method: 'POST'
         });
         
@@ -163,7 +163,7 @@ async function retryBarcode(barcode) {
 
 // Auto-refresh stats every 10 seconds
 setInterval(() => {
-    fetch('/queue/stats')
+    fetch('/admin/queue/stats')
         .then(response => response.json())
         .then(data => {
             updateStatsDisplay(data);
