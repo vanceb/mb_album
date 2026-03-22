@@ -1,20 +1,19 @@
-# Web Framework
-Flask>=2.3.0
-
-# HTTP requests
-requests>=2.31.0
-
-# Environment variables
-python-dotenv>=1.0.0
-
-# MusicBrainz API
-musicbrainzngs>=0.7.1
-
-# Spotify API
-spotipy>=2.23.0
-
-# YAML parsing
-PyYAML>=6.0
-
-# WSGI server for production
-gunicorn>=21.2.0
+blinker==1.9.0
+certifi==2024.8.30
+charset-normalizer==3.4.0
+click==8.2.1
+Flask==3.1.1
+gunicorn==23.0.0
+idna==3.10
+itsdangerous==2.2.0
+Jinja2==3.1.6
+MarkupSafe==3.0.2
+musicbrainzngs==0.7.1
+packaging==25.0
+python-dotenv==1.1.1
+PyYAML==6.0.2
+redis==5.2.0
+requests==2.32.3
+spotipy==2.24.0
+urllib3==2.2.3
+Werkzeug==3.1.3
